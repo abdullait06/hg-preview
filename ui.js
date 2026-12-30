@@ -99,7 +99,7 @@ function guide(os){
     <p class="notice">В HG сейчас только демонстрация. Ключ вымышлен, VPN-приложение и подключение ещё не доступны.</p>`;
 }
 function connectionHints(){
-  const options=[["iOS","к iOS"],["macOS","к macOS"],["Android","к Android"],["Windows","к Windows"]];
+  const options=[["iOS","к iOS"],["Android","к Android"],["macOS","к macOS"],["Windows","к Windows"]];
   return `<h2>Как установить ключ</h2>${box(options.map(([os,label])=>
     `<details><summary>${os}</summary><div class="pad"><h3>Как подключиться ${label}</h3><p class="hint">Инструкция будет добавлена.</p></div></details>`).join(""))}`;
 }
