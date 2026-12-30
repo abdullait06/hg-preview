@@ -98,13 +98,18 @@ function guide(os){
     </ol>
     <p class="notice">В HG сейчас только демонстрация. Ключ вымышлен, VPN-приложение и подключение ещё не доступны.</p>`;
 }
+function connectionHints(){
+  const options=[["iOS","к iOS"],["macOS","к macOS"],["Android","к Android"],["Windows","к Windows"]];
+  return `<h2>Как установить ключ</h2>${box(options.map(([os,label])=>
+    `<details><summary>${os}</summary><div class="pad"><h3>Как подключиться ${label}</h3><p class="hint">Инструкция будет добавлена.</p></div></details>`).join(""))}`;
+}
 function deviceRows(items){
   return items.map(({name,os},idx)=>btn("edit",tile(["Android","iOS"].includes(os)?"phone":"laptop")+
     `<span>${escape(name)}<small>${escape(os)}</small></span>${icon("arrow")}`,"row",`data-index="${idx}"`)).join("");
 }
 function home(){
   return `<h1>Привет${profile?", "+escape(profile):""}! 👋</h1>${hero()}${connectButton()}
-    ${active(s)&&s.devices.length?box(guide(s.devices[0].os)):""}
+    ${connectionHints()}
     <div class="quick">
       ${s.plan?link("plans",tile("plans")+"Тарифы","quickLink"):link("faq",tile("info")+"Вопросы","quickLink")}
       ${active(s)?link("renew",tile("renew")+"Продлить","quickLink"):link("help",tile("help")+"Помощь","quickLink")}
@@ -113,7 +118,7 @@ function home(){
     ${s.devices.length?box(deviceRows(s.devices.slice(0,2))):active(s)?btn("add",icon("plus")+"Добавить устройство","secondary"):hint("Устройства появятся после оформления подписки.")}`;
 }
 function access(){
-  return hero()+connectButton()+(active(s)&&s.devices.length?box(guide(s.devices[0].os)):"")+
+  return hero()+connectButton()+connectionHints()+
     (active(s)?`<div class="quick">${link("renew","Продлить","secondary")}${link("plans","Сменить тариф","secondary")}</div>
     <h2>Тестовый ключ</h2>
     ${box(`<div class="pad"><code>${escape(s.key)}</code>
