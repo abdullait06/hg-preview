@@ -1,3 +1,4 @@
+import "./card-sky.js?v=day-cycle-20261230";
 import {active,day,deviceRules,maximum,floor,platforms,profile,request,initializeIdentity,LoginRequired} from "./state.js";
 const $=s=>document.querySelector(s);
 const main=$("main"), modal=$("dialog"), nav=$("nav");
