@@ -126,3 +126,6 @@ aside:not(:empty){position:fixed;bottom:calc(84px + var(--bottom));left:50%;tran
   .row:hover{background:var(--tint)}
 }
 
+
+/* Card landscape follows local device time, independently of the app theme. */
+[data-card-sky="day"] .hero{background-image:linear-gradient(#071e36a6,#071e36a6),url(./ridge-day.svg)}
