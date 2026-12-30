@@ -109,7 +109,6 @@ function deviceRows(items){
 }
 function home(){
   return `<h1>Привет${profile?", "+escape(profile):""}! 👋</h1>${hero()}${connectButton()}
-    ${connectionHints()}
     <div class="quick">
       ${s.plan?link("plans",tile("plans")+"Тарифы","quickLink"):link("faq",tile("info")+"Вопросы","quickLink")}
       ${active(s)?link("renew",tile("renew")+"Продлить","quickLink"):link("help",tile("help")+"Помощь","quickLink")}
@@ -118,13 +117,14 @@ function home(){
     ${s.devices.length?box(deviceRows(s.devices.slice(0,2))):active(s)?btn("add",icon("plus")+"Добавить устройство","secondary"):hint("Устройства появятся после оформления подписки.")}`;
 }
 function access(){
-  return hero()+connectButton()+connectionHints()+
+  return hero()+connectButton()+
     (active(s)?`<div class="quick">${link("renew","Продлить","secondary")}${link("plans","Сменить тариф","secondary")}</div>
     <h2>Тестовый ключ</h2>
     ${box(`<div class="pad"><code>${escape(s.key)}</code>
       <div class="quick">${btn("copy",icon("copy")+"Копировать","sub")}${btn("rotate",icon("renew")+"Заменить","sub")}</div>
     <small>Вымышленный ключ. Не подходит для VPN.</small></div>`)}
-    ${box(btn("auto",`<span>Автопродление<small>Демо · без списаний и продления</small></span><i class="toggle"></i>`,"row",`role="switch" aria-checked="${s.auto}"`))}`:"")+
+    ${connectionHints()}
+    ${box(btn("auto",`<span>Автопродление<small>Демо · без списаний и продления</small></span><i class="toggle"></i>`,"row",`role="switch" aria-checked="${s.auto}"`))}`:connectionHints())+
     box(row("devices","Устройства","devices",s.plan?`${s.devices.length} / ${s.slots}`:"")+row("history","История операций"))+
     hint("Вымышленные данные общего локального демо · "+(profile||"Telegram"));
 }
