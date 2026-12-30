@@ -1,4 +1,4 @@
-import {active,day,minimum,maxSlots,floor,platforms,profile,request,initializeIdentity,LoginRequired} from "./state.js";
+import {active,day,deviceRules,maximum,floor,platforms,profile,request,initializeIdentity,LoginRequired} from "./state.js";
 const $=s=>document.querySelector(s);
 const main=$("main"), modal=$("dialog"), nav=$("nav");
 const escape=value=>String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -83,9 +83,20 @@ function hero(){
     </div>`:""}`,"hero");
 }
 function connectButton(){
-  if(!active(s)) return link(s.plan?"renew":"plans",s.plan?"Продлить подписку":"Выбрать тариф");
+  if(!active(s)) return link(s.plan?"renew":"plans",s.plan?"Доступ истёк · продлить":"Подписки нет · выбрать тариф");
   return btn("connect",icon("power")+(simulated?"Отключить демо":"Подключить VPN"))+
     hint(simulated?"Идёт имитация. Сеть устройства не менялась.":"Демо подключения · VPN не включается");
+}
+function guide(os){
+  const platform=["Android","iOS","Windows","macOS","Linux"].includes(os)?os:"Устройство";
+  return `<h3>Как подключиться · ${escape(platform)}</h3>
+    <ol class="guide">
+      <li>Убедитесь, что подписка активна.</li>
+      <li>Откройте приложение VPN-провайдера на ${escape(platform)}.</li>
+      <li>Добавьте выданный провайдером профиль.</li>
+      <li>Включите подключение в том приложении.</li>
+    </ol>
+    <p class="notice">В HG сейчас только демонстрация. Ключ вымышлен, VPN-приложение и подключение ещё не доступны.</p>`;
 }
 function deviceRows(items){
   return items.map(({name,os},idx)=>btn("edit",tile(["Android","iOS"].includes(os)?"phone":"laptop")+
@@ -93,6 +104,7 @@ function deviceRows(items){
 }
 function home(){
   return `<h1>Привет${profile?", "+escape(profile):""}! 👋</h1>${hero()}${connectButton()}
+    ${active(s)&&s.devices.length?box(guide(s.devices[0].os)):""}
     <div class="quick">
       ${s.plan?link("plans",tile("plans")+"Тарифы","quickLink"):link("faq",tile("info")+"Вопросы","quickLink")}
       ${active(s)?link("renew",tile("renew")+"Продлить","quickLink"):link("help",tile("help")+"Помощь","quickLink")}
@@ -101,38 +113,52 @@ function home(){
     ${s.devices.length?box(deviceRows(s.devices.slice(0,2))):active(s)?btn("add",icon("plus")+"Добавить устройство","secondary"):hint("Устройства появятся после оформления подписки.")}`;
 }
 function access(){
-  return hero()+connectButton()+
+  return hero()+connectButton()+(active(s)&&s.devices.length?box(guide(s.devices[0].os)):"")+
     (active(s)?`<div class="quick">${link("renew","Продлить","secondary")}${link("plans","Сменить тариф","secondary")}</div>
     <h2>Тестовый ключ</h2>
     ${box(`<div class="pad"><code>${escape(s.key)}</code>
       <div class="quick">${btn("copy",icon("copy")+"Копировать","sub")}${btn("rotate",icon("renew")+"Заменить","sub")}</div>
-      <small>Вымышленный ключ. Не подходит для VPN.</small></div>`)}
+    <small>Вымышленный ключ. Не подходит для VPN.</small></div>`)}
     ${box(btn("auto",`<span>Автопродление<small>Демо · без списаний и продления</small></span><i class="toggle"></i>`,"row",`role="switch" aria-checked="${s.auto}"`))}`:"")+
     box(row("devices","Устройства","devices",s.plan?`${s.devices.length} / ${s.slots}`:"")+row("history","История операций"))+
-    hint("Вымышленные данные теста Telegram, отдельно от базы HG · "+(profile||"Telegram"));
+    hint("Вымышленные данные общего локального демо · "+(profile||"Telegram"));
 }
 function devices(){
   if (!s.plan) return box('<div class="pad">Для добавления устройств выберите тариф.</div>')+link("plans","Выбрать тариф");
   return box(`<div class="pad"><div class="title"><b>Занято мест</b><b>${s.devices.length} из ${s.slots}</b></div>
     <progress max="${s.slots}" value="${s.devices.length}" aria-label="Занято мест"></progress>
-    ${active(s)?btn("limits","Изменить лимит","secondary"):hint("Подписка истекла. Добавление устройств доступно после продления.")}</div>`)+
+    ${!active(s)?hint("Подписка истекла. Добавление устройств доступно после продления."):
+      s.devices.length>s.slots?hint("Новый лимит ниже числа устройств. Удалите лишние записи."):
+      maximum(s.plan)>deviceRules[s.plan].included?btn("limits","Изменить лимит","secondary"):hint("Дополнительные места недоступны.")}</div>`)+
     (s.devices.length?box(deviceRows(s.devices)):hint("Здесь пока нет устройств."))+
     (active(s)?btn("add",icon("plus")+"Добавить устройство"):link("renew","Продлить подписку"))+
     (s.devices.length?btn("removeAll","Удалить все устройства","danger"):"");
 }
+function slotAmount(){
+  return Math.max(0,limit-s.slots)*deviceRules[s.plan].extra_price_rub;
+}
 function limitDialog(){
-  const min=floor(s);
-  openSheet("Лимит устройств",`<p>Для тарифа «${escape(s.plan)}» минимум — ${slots(minimum[s.plan])}. Занято сейчас — ${s.devices.length}. Максимум — ${maxSlots}.</p>
+  const min=floor(s), maxSlots=maximum(s.plan), rule=deviceRules[s.plan];
+  openSheet("Лимит устройств",`<p>Тариф «${escape(s.plan)}» включает ${slots(rule.included)}. Занято сейчас — ${s.devices.length}. Максимум — ${maxSlots}.</p>
     <div class="counter">${btn("dec",icon("minus"),"round",'aria-label="Уменьшить"'+(limit<=min?" disabled":""))}
     <strong>${limit}</strong>${btn("inc",icon("plus"),"round",'aria-label="Увеличить"'+(limit>=maxSlots?" disabled":""))}</div>
-    ${limit===min?hint(s.devices.length>minimum[s.plan]?"Чтобы уменьшить лимит, сначала удалите устройство.":"Достигнут минимум тарифа."):""}
-    ${hint("Лимит меняется бесплатно в демо.")}
-    ${btn("saveSlots","Сохранить лимит")}`);
+    ${limit===min?hint(s.devices.length>rule.included?"Чтобы уменьшить лимит, сначала удалите устройство.":"Достигнут минимум тарифа."):""}
+    ${hint("Дополнительное место · "+money(rule.extra_price_rub)+" в демо")}
+    ${btn("saveSlots","Продолжить · "+money(slotAmount()),"primary",limit===s.slots?"disabled":"")}`);
+}
+async function slotCheckout(){
+  order=await sync("slots",{value:limit,amount:slotAmount(),revision:s.revision});
+  openSheet("Изменить лимит?",`<div class="notice">Демо — оплата не выполняется</div>
+    <dl><dt>Тариф</dt><dd>${escape(order.plan)}</dd><dt>Мест</dt><dd>${s.slots} → ${order.slots}</dd>
+    <dt>Тестовая сумма</dt><dd>${money(order.amount)}</dd></dl>
+    <p>Срок подписки не изменится.</p>
+    ${btn("pay","Подтвердить в демо")}${btn("cancelOrder","Отменить заказ","plain")}`);
 }
 function editor(idx){
   editIndex=idx;
   const d=s.devices[idx];
   if(!d && s.devices.length>=s.slots){
+    const maxSlots=maximum(s.plan);
     openSheet("Все места заняты","<p>Удалите ненужное устройство"+(s.slots<maxSlots?" или увеличьте лимит":"")+".</p>"+
       (s.slots<maxSlots?btn("limits","Увеличить лимит"):"")+link("devices","К устройствам","secondary"));
     return;
@@ -145,9 +171,12 @@ function editor(idx){
 }
 function plans(renew=false){
   return `<p>Тестовые цены за весь срок. Количество мест для устройств приведено для примера.</p>`+
-    Object.keys(minimum).filter(plan=>!renew || s.plan===plan).map(plan=>box(`<div class="pad">
+    Object.keys(prices).filter(plan=>!renew || s.plan===plan).map(plan=>box(`<div class="pad">
       <div class="title"><h2>${escape(plan)}</h2>${s.plan===plan?'<span class="badge">Ваш тариф</span>':""}</div>
-      <small>${slots(minimum[plan])} для устройств · до ${maxSlots} в демо</small></div>
+      <small>Включено · ${slots(deviceRules[plan].included)} для устройств</small>
+      <small>${maximum(plan)>deviceRules[plan].included?
+        "До "+maximum(plan)+" мест · +"+money(deviceRules[plan].extra_price_rub)+" за место в демо":
+        "Дополнительные места недоступны"}</small></div>
       ${Object.entries(prices[plan]).map(([term,amount])=>btn("buy",`<span>${days(+term)}</span><b>${money(amount)}</b>${icon("arrow")}`,"row",`data-plan="${escape(plan)}" data-days="${term}"`)).join("")}`)).join("");
 }
 async function checkout(button){
@@ -163,7 +192,7 @@ async function checkout(button){
 function historyPage(){
   return '<p>Здесь только демо-заказы. Все суммы тестовые.</p>'+(s.history.length?s.history.map(op=>box(`<div class="pad"><small>${time(op.time)}</small>
     <div class="title"><b>${op.kind} · ${escape(op.plan)}</b><b>${money(op.amount)}</b></div>
-    <small>${days(op.days)} · ${op.confirmed?"Подтверждено в демо":"Отменено"}</small></div>`)).join(""):hint("Заказов пока нет."))+link("plans","К тарифам","secondary");
+    <small>${op.days?days(op.days):slots(op.slots)} · ${op.confirmed?"Подтверждено в демо":"Отменено"}</small></div>`)).join(""):hint("Заказов пока нет."))+link("plans","К тарифам","secondary");
 }
 const docs={
  faq:["Частые вопросы",[
@@ -219,10 +248,11 @@ function navigate(){
 }
 async function finish(confirmed){
   if(!order) return;
-  const id=order.id;
-  if(confirmed) simulated=false;
+  const id=order.id, slotChange=order.days===0;
+  if(confirmed && !slotChange) simulated=false;
   await commit(confirmed?"confirm":"cancel",confirmed?{id,proof:"ДЕМО_УСПЕХ"}:{id},
-    confirmed?"Подписка обновлена. Списаний нет.":"Заказ отменён.",confirmed?"access":page);
+    !confirmed?"Заказ отменён.":slotChange?"Лимит обновлён. Списаний нет.":"Подписка обновлена. Списаний нет.",
+    confirmed?(slotChange?"devices":"access"):page);
   order=null;
 }
 function close(){
@@ -237,11 +267,13 @@ const actions={
   connect:()=>{
     if(!active(s)) return render();
     if(simulated){simulated=false;render();return;}
-    if(!s.devices.length) return openSheet("Добавьте устройство","<p>Для имитации подключения добавьте первую запись.</p>"+link("devices","К устройствам"));
-    openSheet("Подключение в демо",`<p>Выберите устройство для примера. VPN не включается, настройки сети не меняются.</p>
-      ${s.devices.map(d=>btn("simulate",escape(d.name)+" · "+escape(d.os),"secondary")).join("")}`);
+    if(!s.key) return openSheet("Ключ недоступен","<p>У активной подписки нет демонстрационного ключа. Обновите кабинет или обратитесь в поддержку.</p>"+link("help","Поддержка","secondary"));
+    if(!s.devices.length) return openSheet("Добавьте устройство","<p>Для демонстрации инструкции сначала добавьте запись устройства.</p>"+link("devices","К устройствам"));
+    openSheet("Подключение в демо",`<p>Выберите устройство. HG покажет инструкцию для его платформы, а VPN не включится.</p>
+      ${s.devices.map((d,i)=>btn("simulate",escape(d.name)+" · "+escape(d.os),"secondary",`data-index="${i}"`)).join("")}`);
   },
-  simulate:()=>{simulated=true;render();notify("Имитация включена. VPN не подключён.");},
+  simulate:b=>{simulated=true;openSheet("Инструкция · "+escape(s.devices[+b.dataset.index].os),guide(s.devices[+b.dataset.index].os)+btn("done","Понятно","secondary"));},
+  done:()=>{modal.close();render();notify("Инструкция демо. VPN не подключён.");},
   copy:async()=>{
     if(!active(s)) return render();
     try {await navigator.clipboard.writeText(s.key);notify("Тестовый ключ скопирован.");}
@@ -261,12 +293,12 @@ const actions={
   removeAll:()=>ask("Удалить все устройства?","Все записи исчезнут из демо-списка. Лимит сохранится.","confirmAll","Удалить все"),
   confirmAll:()=>{simulated=false;return commit("clear",{},"Список очищен.");},
   limits:()=>{limit=s.slots;limitDialog();},
-  inc:()=>{if(limit<maxSlots) limit++;limitDialog();},
+  inc:()=>{if(limit<maximum(s.plan)) limit++;limitDialog();},
   dec:()=>{if(limit>floor(s)) limit--;limitDialog();},
-  saveSlots:()=>{return commit("slots",{value:limit},"Лимит сохранён.");},
+  saveSlots:slotCheckout,
   theme:b=>{return commit("theme",{value:b.dataset.id});},
   scenario:b=>ask("Заменить демо-данные?",`Новый пример — «${b.textContent}». Текущие устройства и ключ сбросятся.`,"replace","Показать пример",`data-id="${b.dataset.id}"`),
-  replace:b=>{simulated=false;return commit("scenario",{mode:b.dataset.id},"Пример обновлён.","home");}
+  replace:b=>{simulated=false;return commit("scenario",{mode:b.dataset.id,proof:"ДЕМО_УСПЕХ"},"Пример обновлён.","home");}
 };
 function lock(){
   s=null;
@@ -318,5 +350,4 @@ async function start(){
   navigate();
 }
 start();
-
 
