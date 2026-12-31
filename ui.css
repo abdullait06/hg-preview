@@ -131,11 +131,22 @@ aside:not(:empty){position:fixed;bottom:calc(84px + var(--bottom));left:50%;tran
 [data-card-sky="day"] .hero{background-image:linear-gradient(#071e36a6,#071e36a6),url(./ridge-day.svg)}
 
 /* HG glass */
+.glass-info{margin:18px 0 0;text-align:center}
+#glass-enable[hidden]{display:none}
+:root[data-glint=on]{
+  --shine:radial-gradient(ellipse 32% 80% at calc(50% + var(--glint-x,0%)) calc(42% + var(--glint-y,0%)),#ffffff59,#c9dfff30 42%,transparent 100%);
+}
+:root[data-glint=on]:not([data-mode=dark]){
+  --shine:radial-gradient(ellipse 32% 80% at calc(50% + var(--glint-x,0%)) calc(42% + var(--glint-y,0%)),#ffffffa6,#a0acff38 52%,transparent 100%);
+}
+:root[data-glint=on] :is(.primary,.hero,.stats,.pill){
+  --shine:radial-gradient(ellipse 32% 95% at calc(50% + var(--glint-x,0%)) calc(42% + var(--glint-y,0%)),#ffffff32,transparent 95%);
+}
 :root{
   --surface:linear-gradient(150deg,#ffffffed,#f8f9ffbc);
   --rim:#ffffffea;--gleam:#fff;--dock:#f8f9ffec;--lens:#e3e1ff;
   --depth:0 7px 21px #39448012;--dim:#565e78;
-  --shine:radial-gradient(ellipse 42% 65% at calc(28% + var(--glint-x,0%)) calc(-12% + var(--glint-y,0%)),#ffffff26,transparent);
+  --shine:none;
 }
 :root[data-mode=dark]{
   --surface:linear-gradient(150deg,#363954d9,#212337db 68%,#242238e0);

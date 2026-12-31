@@ -220,6 +220,7 @@ const pages={
    (profile?`<a class="row" href="?demo=${profile==="demo-1"?"2":"1"}#profile">Переключить на ${profile==="demo-1"?"demo-2":"demo-1"}</a>`:"")+row("access","Мой доступ","access",remaining())+row("history","История операций")+row("settings","Настройки"))+
    box(row("help","Поддержка")+row("status","Статус услуг","signal","Демо")+row("info","Информация"))+
    (profile?box(row("scenario","Состояние подписки","settings","Демо")):"")+
+   glassInfo()+
    '<h2>В будущем</h2>'+hint("Баланс, рефералы и подарки пока недоступны.")],
  settings:["Настройки",()=>'<h2>Тема интерфейса</h2>'+box(Object.entries(themes).map(([key,label])=>btn("theme",`<span>${label}</span>${key===s.theme?icon("check"):""}`,"row",`data-id="${key}" aria-pressed="${key===s.theme}"`)).join(""))+
    hint("Системная тема следует настройкам Telegram или устройства.")+box('<div class="pad title">Язык<b>Русский</b></div>')],
@@ -336,62 +337,122 @@ async function run(task){
     notify(err.message);
   } finally {busy=false;}
 }
+let glassStatus="недоступен", glassPrompt=false;
+function glassInfo(){
+  return '<div class="glass-info"><small role="status" id="glass-status">Переливы: '+glassStatus+
+    '</small><button type="button" class="secondary" id="glass-enable"'+(glassPrompt?"":" hidden")+
+    '>Разрешить доступ к наклону</button></div>';
+}
 function glassMotion(app){
   const root=document.documentElement;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const native=window.DeviceOrientationEvent;
+  const sensor=app?.isVersionAtLeast?.("8.0") && app.onEvent && app.DeviceOrientation;
+  let source="", away=false, inactive=app?.isActive===false, denied=false, granted=false;
+  let failed=!sensor?.start || !sensor.stop, generation=0, timer, frame=0, base;
+  let x=0,y=0,tx=0,ty=0;
+  function status(label,prompt=false){
+    glassStatus=label;
+    glassPrompt=prompt;
+    const field=$("#glass-status");
+    if(field) field.textContent="Переливы: "+label;
+    const button=$("#glass-enable");
+    if(button) button.hidden=!prompt;
+  }
   if(navigator.hardwareConcurrency<=2 || navigator.deviceMemory<=2){
     root.dataset.simpleGlass="true";
     return;
   }
-  const motion=matchMedia("(prefers-reduced-motion: reduce)");
-  if(!app?.isVersionAtLeast?.("8.0") || !app.DeviceOrientation?.start ||
-     !app.DeviceOrientation.stop || !app.onEvent) return;
-  const sensor=app.DeviceOrientation;
-  let running=false, ready=false, failed=false, away=false, inactive=app.isActive===false;
-  let generation=0, frame=0, x=0, y=0;
+  const paused=()=>away || inactive || document.hidden || reduced.matches;
   function stop(){
     generation++;
+    const old=source;
+    source="";
+    clearTimeout(timer);
     cancelAnimationFrame(frame);
-    frame=0;
-    x=y=0;
+    frame=x=y=tx=ty=0;
+    base=null;
+    delete root.dataset.glint;
     root.style.removeProperty("--glint-x");
     root.style.removeProperty("--glint-y");
-    if(!running) return;
-    running=ready=false;
-    try{sensor.stop()}catch{}
+    window.removeEventListener("deviceorientation",nativeChange);
+    if(old==="telegram") try{sensor.stop()}catch{}
+    status("недоступен");
   }
-  function fail(){failed=true;stop()}
+  function draw(){
+    frame=0;
+    x+=(tx-x)*.22;
+    y+=(ty-y)*.22;
+    root.style.setProperty("--glint-x",x.toFixed(1)+"%");
+    root.style.setProperty("--glint-y",y.toFixed(1)+"%");
+    if(Math.abs(tx-x)+Math.abs(ty-y)>.15) frame=requestAnimationFrame(draw);
+  }
+  function sample(g,b){
+    if(paused() || !Number.isFinite(g) || !Number.isFinite(b)) return;
+    if(!base){
+      base={g,b};
+      root.dataset.glint="on";
+      status("датчик активен");
+    }
+    clearTimeout(timer);
+    timer=setTimeout(unavailable,5000);
+    const delta=v=>Math.atan2(Math.sin(v),Math.cos(v));
+    const clamp=v=>Math.max(-1,Math.min(1,v));
+    tx=clamp(delta(g-base.g)/.35)*43;
+    ty=clamp(delta(b-base.b)/.4)*30;
+    if(!frame) frame=requestAnimationFrame(draw);
+  }
+  function nativeChange(e){
+    if(source==="browser" && Number.isFinite(e.gamma) && Number.isFinite(e.beta))
+      sample(e.gamma*Math.PI/180,e.beta*Math.PI/180);
+  }
+  function unavailable(){
+    if(!source) return;
+    if(source==="telegram") failed=true;
+    else denied=true;
+    stop();
+    update();
+  }
   function update(){
-    if(away || inactive || failed || document.hidden || motion.matches) return stop();
-    if(running) return;
-    running=true;
+    if(paused()) return stop();
+    if(source || denied) return;
+    if(failed && !granted){
+      status("недоступен",typeof native?.requestPermission==="function" && window.isSecureContext);
+      return;
+    }
+    status("ожидаются данные");
+    timer=setTimeout(unavailable,3500);
+    if(granted){
+      source="browser";
+      window.addEventListener("deviceorientation",nativeChange);
+      return;
+    }
+    source="telegram";
     const id=++generation;
     try{
-      sensor.start({refresh_rate:100,need_absolute:false},ok=>{
+      sensor.start({refresh_rate:50,need_absolute:false},ok=>{
         if(id!==generation){
-          if(ok && !running) try{sensor.stop()}catch{}
-          return;
-        }
-        if(ok) ready=true; else fail();
+          if(ok && source!=="telegram") try{sensor.stop()}catch{}
+        }else if(!ok) unavailable();
       });
-    }catch{fail()}
+    }catch{unavailable()}
   }
-  app.onEvent("deviceOrientationChanged",()=>{
-    if(!ready || frame) return;
-    frame=requestAnimationFrame(()=>{
-      frame=0;
-      const {gamma,beta}=sensor;
-      if(!Number.isFinite(gamma) || !Number.isFinite(beta)) return;
-      const limit=v=>Math.max(-1,Math.min(1,v));
-      x+=(limit(gamma*2)*9-x)*.24;
-      y+=(limit(beta)*5-y)*.24;
-      root.style.setProperty("--glint-x",x.toFixed(1)+"%");
-      root.style.setProperty("--glint-y",y.toFixed(1)+"%");
-    });
+  document.addEventListener("click",async e=>{
+    if(e.target.id!=="glass-enable" || !glassPrompt || paused() || !e.isTrusted) return;
+    status("ожидаются данные");
+    try{granted=await native.requestPermission()==="granted"}catch{granted=false}
+    denied=!granted;
+    if(denied) status("недоступен"); else update();
   });
-  app.onEvent("deviceOrientationFailed",fail);
-  app.onEvent("deactivated",()=>{inactive=true;stop()});
-  app.onEvent("activated",()=>{inactive=false;update()});
-  motion.addEventListener("change",update);
+  if(sensor){
+    app.onEvent("deviceOrientationChanged",()=>{
+      if(source==="telegram") sample(sensor.gamma,sensor.beta);
+    });
+    app.onEvent("deviceOrientationFailed",()=>{if(source==="telegram") unavailable()});
+    app.onEvent("deactivated",()=>{inactive=true;stop()});
+    app.onEvent("activated",()=>{inactive=false;update()});
+  }
+  reduced.addEventListener("change",update);
   document.addEventListener("visibilitychange",update);
   window.addEventListener("pagehide",()=>{away=true;stop()});
   window.addEventListener("pageshow",()=>{away=false;update()});
