@@ -241,8 +241,14 @@ function render(){
   if(!active(s)) simulated=false;
   const parent=Object.hasOwn(docs,page)?"info":page==="plans"||page==="renew"?"home":"profile";
   document.title=page==="home"?title:title+" · HG VPN";
-  nav.innerHTML=Object.entries(tabs).map(([id,label])=>
-    `<a href="#${id}" ${page===id?'aria-current="page"':""}>${icon(id)}${label}</a>`).join("");
+  if(!nav.childElementCount) nav.innerHTML=Object.entries(tabs).map(([id,label])=>
+    `<a href="#${id}">${icon(id)}${label}</a>`).join("");
+  const section=Object.hasOwn(tabs,page)?page:parent==="info"?"profile":parent;
+  nav.dataset.tab=section;
+  for(const item of nav.children){
+    if(item.hash==="#"+section) item.setAttribute("aria-current",section===page?"page":"location");
+    else item.removeAttribute("aria-current");
+  }
   main.innerHTML=(page==="home"?"":`<div class="heading">${Object.hasOwn(tabs,page)?"":link(parent,icon("back")+"<span>Назад</span>","back")}<h1>${title}</h1></div>`)+screen();
 }
 function navigate(){
@@ -329,6 +335,67 @@ async function run(task){
     notify(err.message);
   } finally {busy=false;}
 }
+function glassMotion(app){
+  const root=document.documentElement;
+  if(navigator.hardwareConcurrency<=2 || navigator.deviceMemory<=2){
+    root.dataset.simpleGlass="true";
+    return;
+  }
+  const motion=matchMedia("(prefers-reduced-motion: reduce)");
+  if(!app?.isVersionAtLeast?.("8.0") || !app.DeviceOrientation?.start ||
+     !app.DeviceOrientation.stop || !app.onEvent) return;
+  const sensor=app.DeviceOrientation;
+  let running=false, ready=false, failed=false, away=false, inactive=app.isActive===false;
+  let generation=0, frame=0, x=0, y=0;
+  function stop(){
+    generation++;
+    cancelAnimationFrame(frame);
+    frame=0;
+    x=y=0;
+    root.style.removeProperty("--glint-x");
+    root.style.removeProperty("--glint-y");
+    if(!running) return;
+    running=ready=false;
+    try{sensor.stop()}catch{}
+  }
+  function fail(){failed=true;stop()}
+  function update(){
+    if(away || inactive || failed || document.hidden || motion.matches) return stop();
+    if(running) return;
+    running=true;
+    const id=++generation;
+    try{
+      sensor.start({refresh_rate:100,need_absolute:false},ok=>{
+        if(id!==generation){
+          if(ok && !running) try{sensor.stop()}catch{}
+          return;
+        }
+        if(ok) ready=true; else fail();
+      });
+    }catch{fail()}
+  }
+  app.onEvent("deviceOrientationChanged",()=>{
+    if(!ready || frame) return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      const {gamma,beta}=sensor;
+      if(!Number.isFinite(gamma) || !Number.isFinite(beta)) return;
+      const limit=v=>Math.max(-1,Math.min(1,v));
+      x+=(limit(gamma*2)*9-x)*.24;
+      y+=(limit(beta)*5-y)*.24;
+      root.style.setProperty("--glint-x",x.toFixed(1)+"%");
+      root.style.setProperty("--glint-y",y.toFixed(1)+"%");
+    });
+  });
+  app.onEvent("deviceOrientationFailed",fail);
+  app.onEvent("deactivated",()=>{inactive=true;stop()});
+  app.onEvent("activated",()=>{inactive=false;update()});
+  motion.addEventListener("change",update);
+  document.addEventListener("visibilitychange",update);
+  window.addEventListener("pagehide",()=>{away=true;stop()});
+  window.addEventListener("pageshow",()=>{away=false;update()});
+  update();
+}
 async function start(){
   try{
     await initializeIdentity();
@@ -354,6 +421,8 @@ async function start(){
   system.addEventListener("change",applyTheme);
   tg?.onEvent?.("themeChanged",applyTheme);
   navigate();
+  tg?.ready?.();
+  try{glassMotion(tg)}catch{}
 }
 start();
 
