@@ -36,7 +36,8 @@ const hint=html=>`<p class="hint">${html}</p>`;
 const tabs={home:"Главная",access:"Доступ",devices:"Устройства",profile:"Профиль"};
 const themes={system:"Системная",light:"Светлая",dark:"Тёмная"};
 const system=matchMedia("(prefers-color-scheme: dark)");
-const tg=window.Telegram?.WebApp;
+const telegram=window.Telegram?.WebApp;
+const tg=telegram && (telegram.initData || (telegram.platform && telegram.platform!=="unknown")) ? telegram : undefined;
 let s,prices,page,order,editIndex,limit,toastTimer,simulated=false;
 function applyTheme(){
   document.documentElement.dataset.mode=s.theme==="system"?(tg?.colorScheme || (system.matches?"dark":"light")):s.theme;
