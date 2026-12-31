@@ -38,7 +38,7 @@ const themes={system:"Системная",light:"Светлая",dark:"Тёмн�
 const system=matchMedia("(prefers-color-scheme: dark)");
 const telegram=window.Telegram?.WebApp;
 const tg=telegram && (telegram.initData || (telegram.platform && telegram.platform!=="unknown")) ? telegram : undefined;
-let s,prices,page,order,editIndex,limit,toastTimer,simulated=false;
+let s,prices,page,order,editIndex,limit,toastTimer;
 function applyTheme(){
   document.documentElement.dataset.mode=s.theme==="system"?(tg?.colorScheme || (system.matches?"dark":"light")):s.theme;
 }
@@ -84,21 +84,11 @@ function hero(){
         <progress aria-label="Устройства" max="${Number(s.slots)}" value="${s.devices.length}"></progress></div>
     </div>`:""}`,"hero");
 }
-function connectButton(){
-  if(!active(s)) return link(s.plan?"renew":"plans",s.plan?"Доступ истёк · продлить":"Подписки нет · выбрать тариф");
-  return btn("connect",icon("power")+(simulated?"Отключить демо":"Подключить VPN"))+
-    hint(simulated?"Идёт имитация. Сеть устройства не менялась.":"Демо подключения · VPN не включается");
+function purchaseButton(){
+  return !active(s)?link(s.plan?"renew":"plans",s.plan?"Доступ истёк · продлить":"Подписки нет · выбрать тариф"):"";
 }
-function guide(os){
-  const platform=["Android","iOS","Windows","macOS","Linux"].includes(os)?os:"Устройство";
-  return `<h3>Как подключиться · ${escape(platform)}</h3>
-    <ol class="guide">
-      <li>Убедитесь, что подписка активна.</li>
-      <li>Откройте приложение VPN-провайдера на ${escape(platform)}.</li>
-      <li>Добавьте выданный провайдером профиль.</li>
-      <li>Включите подключение в том приложении.</li>
-    </ol>
-    <p class="notice">В HG сейчас только демонстрация. Ключ вымышлен, VPN-приложение и подключение ещё не доступны.</p>`;
+function keyButton(){
+  return active(s)?link("access","Получить ключ"):purchaseButton();
 }
 function connectionHints(){
   const options=[["iOS","к iOS"],["Android","к Android"],["macOS","к macOS"],["Windows","к Windows"]];
@@ -110,7 +100,7 @@ function deviceRows(items){
     `<span>${escape(name)}<small>${escape(os)}</small></span>${icon("arrow")}`,"row",`data-index="${idx}"`)).join("");
 }
 function home(){
-  return `<h1>Привет${profile?", "+escape(profile):""}! 👋</h1>${hero()}${connectButton()}
+  return `<h1>Привет${profile?", "+escape(profile):""}! 👋</h1>${hero()}${keyButton()}
     <div class="quick">
       ${s.plan?link("plans",tile("plans")+"Тарифы","quickLink"):link("faq",tile("info")+"Вопросы","quickLink")}
       ${active(s)?link("renew",tile("renew")+"Продлить","quickLink"):link("help",tile("help")+"Помощь","quickLink")}
@@ -119,7 +109,7 @@ function home(){
     ${s.devices.length?box(deviceRows(s.devices.slice(0,2))):active(s)?btn("add",icon("plus")+"Добавить устройство","secondary"):hint("Устройства появятся после оформления подписки.")}`;
 }
 function access(){
-  return hero()+connectButton()+
+  return hero()+purchaseButton()+
     (active(s)?`<div class="quick">${link("renew","Продлить","secondary")}${link("plans","Сменить тариф","secondary")}</div>
     <h2>Тестовый ключ</h2>
     ${box(`<div class="pad"><code>${escape(s.key)}</code>
@@ -220,7 +210,6 @@ const pages={
    (profile?`<a class="row" href="?demo=${profile==="demo-1"?"2":"1"}#profile">Переключить на ${profile==="demo-1"?"demo-2":"demo-1"}</a>`:"")+row("access","Мой доступ","access",remaining())+row("history","История операций")+row("settings","Настройки"))+
    box(row("help","Поддержка")+row("status","Статус услуг","signal","Демо")+row("info","Информация"))+
    (profile?box(row("scenario","Состояние подписки","settings","Демо")):"")+
-   glassInfo()+
    '<h2>В будущем</h2>'+hint("Баланс, рефералы и подарки пока недоступны.")],
  settings:["Настройки",()=>'<h2>Тема интерфейса</h2>'+box(Object.entries(themes).map(([key,label])=>btn("theme",`<span>${label}</span>${key===s.theme?icon("check"):""}`,"row",`data-id="${key}" aria-pressed="${key===s.theme}"`)).join(""))+
    hint("Системная тема следует настройкам Telegram или устройства.")+box('<div class="pad title">Язык<b>Русский</b></div>')],
@@ -240,7 +229,6 @@ function render(){
   page=Object.hasOwn(pages,name)?name:"home";
   const [title,screen]=pages[page];
   applyTheme();
-  if(!active(s)) simulated=false;
   const parent=Object.hasOwn(docs,page)?"info":page==="plans"||page==="renew"?"home":"profile";
   document.title=page==="home"?title:title+" · HG VPN";
   if(!nav.childElementCount) nav.innerHTML=Object.entries(tabs).map(([id,label])=>
@@ -263,7 +251,6 @@ function navigate(){
 async function finish(confirmed){
   if(!order) return;
   const id=order.id, slotChange=order.days===0;
-  if(confirmed && !slotChange) simulated=false;
   await commit(confirmed?"confirm":"cancel",confirmed?{id,proof:"ДЕМО_УСПЕХ"}:{id},
     !confirmed?"Заказ отменён.":slotChange?"Лимит обновлён. Списаний нет.":"Подписка обновлена. Списаний нет.",
     confirmed?(slotChange?"devices":"access"):page);
@@ -278,23 +265,13 @@ function ask(title,note,action,label,extra=""){
 }
 const actions={
   close, buy:checkout, pay:()=>finish(true), cancelOrder:()=>finish(false),
-  connect:()=>{
-    if(!active(s)) return render();
-    if(simulated){simulated=false;render();return;}
-    if(!s.key) return openSheet("Ключ недоступен","<p>У активной подписки нет демонстрационного ключа. Обновите кабинет или обратитесь в поддержку.</p>"+link("help","Поддержка","secondary"));
-    if(!s.devices.length) return openSheet("Добавьте устройство","<p>Для демонстрации инструкции сначала добавьте запись устройства.</p>"+link("devices","К устройствам"));
-    openSheet("Подключение в демо",`<p>Выберите устройство. HG покажет инструкцию для его платформы, а VPN не включится.</p>
-      ${s.devices.map((d,i)=>btn("simulate",escape(d.name)+" · "+escape(d.os),"secondary",`data-index="${i}"`)).join("")}`);
-  },
-  simulate:b=>{simulated=true;openSheet("Инструкция · "+escape(s.devices[+b.dataset.index].os),guide(s.devices[+b.dataset.index].os)+btn("done","Понятно","secondary"));},
-  done:()=>{modal.close();render();notify("Инструкция демо. VPN не подключён.");},
   copy:async()=>{
     if(!active(s)) return render();
     try {await navigator.clipboard.writeText(s.key);notify("Тестовый ключ скопирован.");}
     catch {openSheet("Ручное копирование","<p>Браузер не разрешил копирование. Выделите текст и скопируйте его вручную.</p><code>"+escape(s.key)+"</code>");}
   },
   rotate:()=>ask("Заменить тестовый ключ?","Старый пример будет заменён новым. Устройства сохранятся.","confirmKey","Заменить ключ"),
-  confirmKey:()=>{simulated=false;return commit("rotate",{},"Вымышленный ключ обновлён.");},
+  confirmKey:()=>{return commit("rotate",{},"Вымышленный ключ обновлён.");},
   auto:()=>{return commit("auto",{value:!s.auto},"Сохранено только в демо.");},
   add:()=>editor(-1), edit:button=>editor(+button.dataset.index),
   saveDevice:()=>{
@@ -303,16 +280,16 @@ const actions={
     return commit("device",{index:editIndex,name,os:$("#os")?.value||s.devices[editIndex]?.os},editIndex<0?"Устройство добавлено.":"Название обновлено.");
   },
   remove:()=>ask("Удалить устройство?",`«${escape(s.devices[editIndex].name)}» исчезнет из демо-списка.`,"confirmRemove","Удалить"),
-  confirmRemove:()=>{simulated=false;return commit("remove",{index:editIndex},"Устройство удалено.");},
+  confirmRemove:()=>{return commit("remove",{index:editIndex},"Устройство удалено.");},
   removeAll:()=>ask("Удалить все устройства?","Все записи исчезнут из демо-списка. Лимит сохранится.","confirmAll","Удалить все"),
-  confirmAll:()=>{simulated=false;return commit("clear",{},"Список очищен.");},
+  confirmAll:()=>{return commit("clear",{},"Список очищен.");},
   limits:()=>{limit=s.slots;limitDialog();},
   inc:()=>{if(limit<maximum(s.plan)) limit++;limitDialog();},
   dec:()=>{if(limit>floor(s)) limit--;limitDialog();},
   saveSlots:slotCheckout,
   theme:b=>{return commit("theme",{value:b.dataset.id});},
   scenario:b=>ask("Заменить демо-данные?",`Новый пример — «${b.textContent}». Текущие устройства и ключ сбросятся.`,"replace","Показать пример",`data-id="${b.dataset.id}"`),
-  replace:b=>{simulated=false;return commit("scenario",{mode:b.dataset.id,proof:"ДЕМО_УСПЕХ"},"Пример обновлён.","home");}
+  replace:b=>{return commit("scenario",{mode:b.dataset.id,proof:"ДЕМО_УСПЕХ"},"Пример обновлён.","home");}
 };
 function lock(){
   s=null;
@@ -336,127 +313,6 @@ async function run(task){
     }
     notify(err.message);
   } finally {busy=false;}
-}
-let glassStatus="недоступен", glassPrompt=false;
-function glassInfo(){
-  return '<div class="glass-info"><small role="status" id="glass-status">Переливы: '+glassStatus+
-    '</small><button type="button" class="secondary" id="glass-enable"'+(glassPrompt?"":" hidden")+
-    '>Разрешить доступ к наклону</button></div>';
-}
-function glassMotion(app){
-  const root=document.documentElement;
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-  const native=window.DeviceOrientationEvent;
-  const sensor=app?.isVersionAtLeast?.("8.0") && app.onEvent && app.DeviceOrientation;
-  let source="", away=false, inactive=app?.isActive===false, denied=false, granted=false;
-  let failed=!sensor?.start || !sensor.stop, generation=0, timer, frame=0, base;
-  let x=0,y=0,tx=0,ty=0;
-  function status(label,prompt=false){
-    glassStatus=label;
-    glassPrompt=prompt;
-    const field=$("#glass-status");
-    if(field) field.textContent="Переливы: "+label;
-    const button=$("#glass-enable");
-    if(button) button.hidden=!prompt;
-  }
-  if(navigator.hardwareConcurrency<=2 || navigator.deviceMemory<=2){
-    root.dataset.simpleGlass="true";
-    return;
-  }
-  const paused=()=>away || inactive || document.hidden || reduced.matches;
-  function stop(){
-    generation++;
-    const old=source;
-    source="";
-    clearTimeout(timer);
-    cancelAnimationFrame(frame);
-    frame=x=y=tx=ty=0;
-    base=null;
-    delete root.dataset.glint;
-    root.style.removeProperty("--glint-x");
-    root.style.removeProperty("--glint-y");
-    window.removeEventListener("deviceorientation",nativeChange);
-    if(old==="telegram") try{sensor.stop()}catch{}
-    status("недоступен");
-  }
-  function draw(){
-    frame=0;
-    x+=(tx-x)*.22;
-    y+=(ty-y)*.22;
-    root.style.setProperty("--glint-x",x.toFixed(1)+"%");
-    root.style.setProperty("--glint-y",y.toFixed(1)+"%");
-    if(Math.abs(tx-x)+Math.abs(ty-y)>.15) frame=requestAnimationFrame(draw);
-  }
-  function sample(g,b){
-    if(paused() || !Number.isFinite(g) || !Number.isFinite(b)) return;
-    if(!base){
-      base={g,b};
-      root.dataset.glint="on";
-      status("датчик активен");
-    }
-    clearTimeout(timer);
-    timer=setTimeout(unavailable,5000);
-    const delta=v=>Math.atan2(Math.sin(v),Math.cos(v));
-    const clamp=v=>Math.max(-1,Math.min(1,v));
-    tx=clamp(delta(g-base.g)/.35)*43;
-    ty=clamp(delta(b-base.b)/.4)*30;
-    if(!frame) frame=requestAnimationFrame(draw);
-  }
-  function nativeChange(e){
-    if(source==="browser" && Number.isFinite(e.gamma) && Number.isFinite(e.beta))
-      sample(e.gamma*Math.PI/180,e.beta*Math.PI/180);
-  }
-  function unavailable(){
-    if(!source) return;
-    if(source==="telegram") failed=true;
-    else denied=true;
-    stop();
-    update();
-  }
-  function update(){
-    if(paused()) return stop();
-    if(source || denied) return;
-    if(failed && !granted){
-      status("недоступен",typeof native?.requestPermission==="function" && window.isSecureContext);
-      return;
-    }
-    status("ожидаются данные");
-    timer=setTimeout(unavailable,3500);
-    if(granted){
-      source="browser";
-      window.addEventListener("deviceorientation",nativeChange);
-      return;
-    }
-    source="telegram";
-    const id=++generation;
-    try{
-      sensor.start({refresh_rate:50,need_absolute:false},ok=>{
-        if(id!==generation){
-          if(ok && source!=="telegram") try{sensor.stop()}catch{}
-        }else if(!ok) unavailable();
-      });
-    }catch{unavailable()}
-  }
-  document.addEventListener("click",async e=>{
-    if(e.target.id!=="glass-enable" || !glassPrompt || paused() || !e.isTrusted) return;
-    status("ожидаются данные");
-    try{granted=await native.requestPermission()==="granted"}catch{granted=false}
-    denied=!granted;
-    if(denied) status("недоступен"); else update();
-  });
-  if(sensor){
-    app.onEvent("deviceOrientationChanged",()=>{
-      if(source==="telegram") sample(sensor.gamma,sensor.beta);
-    });
-    app.onEvent("deviceOrientationFailed",()=>{if(source==="telegram") unavailable()});
-    app.onEvent("deactivated",()=>{inactive=true;stop()});
-    app.onEvent("activated",()=>{inactive=false;update()});
-  }
-  reduced.addEventListener("change",update);
-  document.addEventListener("visibilitychange",update);
-  window.addEventListener("pagehide",()=>{away=true;stop()});
-  window.addEventListener("pageshow",()=>{away=false;update()});
-  update();
 }
 async function start(){
   try{
@@ -484,7 +340,6 @@ async function start(){
   tg?.onEvent?.("themeChanged",applyTheme);
   navigate();
   tg?.ready?.();
-  try{glassMotion(tg)}catch{}
 }
 start();
 
